@@ -230,6 +230,8 @@ def heldout(release: Release) -> list[dict[str, Any]]:
 def score(release: Release) -> dict[str, Any]:
     """Decompose the short-trial R1 using each observed action's tick duration."""
     rows = release.rows("score")
+    if not rows:
+        raise ValueError("Score table is empty.")
     spec = release.spec["score"]
     game: dict[tuple[str, int, int], list[float]] = {}
     for row in rows:
@@ -245,6 +247,19 @@ def score(release: Release) -> dict[str, Any]:
         entry[2] = end
     nseed = len({int(r["seed_index"]) for r in rows})
     nmap = len({int(r["map_index"]) for r in rows})
+    expected = {
+        (arm, s, m)
+        for arm in ("all-zero", "intact", "unstimulated")
+        for s in range(1, nseed + 1)
+        for m in range(1, nmap + 1)
+    }
+    if set(game) != expected:
+        missing = expected - set(game)
+        extra = set(game) - expected
+        raise ValueError(
+            "Score table is incomplete or has unexpected arm/seed/map keys: "
+            f"{len(missing)} of {len(expected)} missing, {len(extra)} unexpected."
+        )
     rng = np.random.default_rng(spec["bootstrap_seed"])
     i = rng.integers(nseed, size=(spec["draws"], nseed, 1))
     j = rng.integers(nmap, size=(spec["draws"], 1, nmap))
@@ -266,7 +281,7 @@ def score(release: Release) -> dict[str, Any]:
             "living": float(living),
             "mean_ticks": float(ticks),
             "remaining": float(residual.mean()),
-            "living_pct": float(100 * living / total),
+            "living_pct": float(100 * living / total) if total else None,
             "residual_975_lo": lo,
             "residual_975_hi": hi,
         }
